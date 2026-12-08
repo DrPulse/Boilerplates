@@ -326,7 +326,7 @@ services:
       retries: 5
       start_period: 5s
   syncthing:
-    image: syncthing/syncthing:2.1
+    image: syncthing/syncthing:2.2
     container_name: syncthing
     hostname: syncthing
     restart: always
