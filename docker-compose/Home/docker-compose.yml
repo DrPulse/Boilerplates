@@ -28,7 +28,6 @@ services:
       # GODOXY
       proxy.aliases: homeassistant
       proxy.homeassistant.port: 8123
-      proxy.idle_timeout: 1h
 
   lubelogger:
     image: ghcr.io/hargata/lubelogger:v1.7.5
