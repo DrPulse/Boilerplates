@@ -5,6 +5,8 @@ services:
     image: homeassistant/home-assistant:2026.12
     container_name: homeassistant
     restart: unless-stopped
+    network_mode: host
+    privileged: true
     # networks:
     #   - proxy
     #expose:
