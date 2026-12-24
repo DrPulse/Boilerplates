@@ -265,7 +265,7 @@ services:
       autoheal: "true"
 
   radarr:
-    image: linuxserver/radarr:7.0.3
+    image: linuxserver/radarr:7.1.2
     container_name: radarr
     restart: always
     networks:
