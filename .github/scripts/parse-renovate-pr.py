@@ -79,26 +79,38 @@ def extract_service_name(pr_title: str) -> str:
 
 
 def extract_versions_from_body(pr_body: str) -> tuple[str, str, str]:
-    """
-    Extract old version, new version, and update type from PR body table.
-
-    Looks for pattern: | [link](url) | type | `old_version` -> `new_version` |
-    Returns: (old_version, new_version, update_type)
-    """
+    """Extract old version, new version, and update type from a Renovate PR table."""
     if not pr_body:
         return "", "", ""
 
-    # Try with arrow character (→) or ASCII arrow (->)
-    table_match = re.search(
-        r"\|\s*\[.*?\]\(.*?\)\s*\|\s*(\w+)\s*\|\s*`(.*?)`\s*(?:->|→)\s*`(.*?)`\s*\|",
-        pr_body,
-    )
+    headers: list[str] = []
+    in_table = False
 
-    if table_match:
-        update_type = table_match.group(1).lower()  # patch, minor, major
-        old_version = table_match.group(2)
-        new_version = table_match.group(3)
-        return old_version, new_version, update_type
+    for line in pr_body.splitlines():
+        stripped = line.strip()
+        if not (stripped.startswith("|") and stripped.endswith("|")):
+            in_table = False
+            headers = []
+            continue
+
+        cells = [cell.strip() for cell in stripped.strip("|").split("|")]
+        if all(re.fullmatch(r":?-+:?", cell) for cell in cells if cell):
+            in_table = True
+            continue
+
+        if not in_table:
+            headers = [cell.lower() for cell in cells]
+            continue
+
+        row = {headers[i]: cells[i] for i in range(min(len(headers), len(cells)))}
+        change_cell = row.get("change") or next(
+            (cell for cell in cells if "->" in cell or "→" in cell),
+            "",
+        )
+        change_match = re.search(r"`([^`]+)`\s*(?:->|→)\s*`([^`]+)`", change_cell)
+        if change_match:
+            update_type = row.get("update", "").lower().strip("` ")
+            return change_match.group(1), change_match.group(2), update_type
 
     return "", "", ""
 
