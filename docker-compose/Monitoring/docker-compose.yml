@@ -145,10 +145,15 @@ services:
     # ports:
       # - 8088:8080 # webapp
       # - 8086:8086 # influxdb
+    environment:
+      # Enable MDADM collector
+      COLLECTOR_MDADM_RUN_STARTUP: "true"
+      COLLECTOR_MDADM_CRON_SCHEDULE: "0 * * * *"
     volumes:
       - ${MOUNT_POINT_DATA}/scrutiny/config:/opt/scrutiny/config
       - ${MOUNT_POINT_DATA}/scrutiny/influxdb:/opt/scrutiny/influxdb
       - /run/udev:/run/udev:ro
+      - /proc/mdstat:/proc/mdstat:ro    # MDADM collector
     devices:
       - /dev/sda:/dev/sda
       - /dev/sdb:/dev/sdb
