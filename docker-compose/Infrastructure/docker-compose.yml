@@ -13,6 +13,48 @@ services:
       DOCKER_SOCK: tcp://socket-proxy-rw:2375
       AUTOHEAL_ONLY_MONITOR_RUNNING: true
 
+  backrest:
+    image: ghcr.io/garethgeorge/backrest:v1.14.1
+    container_name: backrest
+    restart: always
+    #ports:
+    #  - "9898:9898"
+    environment:
+      BACKREST_DATA: /data
+      BACKREST_CONFIG: /config/config.json
+      XDG_CACHE_HOME: /cache
+      TMPDIR: /tmp
+      TZ: ${TZ}
+      RCLONE_CONFIG_PASS: ${RCLONE_CONFIG_PASS}
+    volumes:
+      - ${MOUNT_POINT_DATA}/backrest/data:/data
+      - ${MOUNT_POINT_DATA}/backrest/config:/config
+      - ${MOUNT_POINT_DATA}/backrest/cache:/cache
+      - ${MOUNT_POINT_DATA}/backrest/tmp:/tmp
+      
+      # existing rclone conf
+      - ${MOUNT_POINT_HUGO}/Backup/config:/root/.config/rclone # Mount for rclone config (needed when using rclone remotes)
+      
+      # NAS application data
+      - ${MOUNT_POINT_DATA}:/userdata/apps:ro
+
+      # Satisfactory directory
+      - ${MOUNT_POINT_GAMES}/satisfactory:/userdata/games/satisfactory:ro
+
+      #- ${MOUNT_POINT_DATA}/backrest/backup/data:/userdata  # Mount local paths to backup
+      #- ${MOUNT_POINT_DATA}/backrest/repos:/repos     # Mount local repos (optional for remote storage)
+    labels:
+      # HOMEPAGE
+      homepage.group: Documents & Files
+      homepage.name: backrest
+      homepage.icon: backrest.png
+      homepage.href: https://backrest.${DOMAIN_NAME}
+      homepage.description: Backtup tool
+      homepage.widget.type: backrest
+      homepage.widget.url: https://backrest.${DOMAIN_NAME}
+      # GODOXY
+      proxy.backrest.port: 9898
+
   socket-proxy-ro:
     image: ghcr.io/tecnativa/docker-socket-proxy:v0.5.0
     container_name: socket-proxy-ro
