@@ -159,6 +159,14 @@ services:
       - /dev/sdc:/dev/sdc
       - /dev/sdd:/dev/sdd
       - /dev/nvme0:/dev/nvme0
+      - /dev/md1:/dev/md1
+      - /dev/md2:/dev/md2
+      - /dev/md9:/dev/md9
+      - /dev/md13:/dev/md13
+      - /dev/md256:/dev/md256
+      - /dev/md321:/dev/md321
+      - /dev/md322:/dev/md322      
+      
     labels:
       # HOMEPAGE
       homepage.group: Monitoring & Alerting
