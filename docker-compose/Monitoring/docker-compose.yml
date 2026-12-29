@@ -153,7 +153,6 @@ services:
       - ${MOUNT_POINT_DATA}/scrutiny/config:/opt/scrutiny/config
       - ${MOUNT_POINT_DATA}/scrutiny/influxdb:/opt/scrutiny/influxdb
       - /run/udev:/run/udev:ro
-      - /proc/mdstat:/proc/mdstat:ro    # MDADM collector
     devices:
       - /dev/sda:/dev/sda
       - /dev/sdb:/dev/sdb
