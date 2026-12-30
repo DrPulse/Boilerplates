@@ -1,0 +1,104 @@
+name: Renovate Major Update Analyzer
+
+on:
+  pull_request:
+    types: [opened]
+    paths:
+      - "docker-compose.yml"
+      - "**/docker-compose.yml"
+  issue_comment:
+    types: [created]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "Pull request number to analyze"
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: renovate-major-${{ github.event.pull_request.number || github.event.issue.number || inputs.pr_number }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    if: >-
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       (github.actor == 'renovate[bot]' || github.event.pull_request.user.login == 'renovate[bot]')) ||
+      (github.event_name == 'issue_comment' &&
+       github.event.issue.pull_request != null &&
+       github.actor == github.repository_owner &&
+       startsWith(github.event.comment.body, '/analyze-major')) ||
+      github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      has_major: ${{ steps.preflight.outputs.has_major }}
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Preflight major Compose check
+        id: preflight
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number || inputs.pr_number }}
+        run: python3 .github/scripts/major_analyzer.py preflight
+
+      - name: Install DuckDuckGo search
+        if: steps.preflight.outputs.has_major == 'true'
+        run: python3 -m pip install --user --break-system-packages --quiet "ddgs>=9,<10"
+
+      - name: Run Gemini analysis
+        if: steps.preflight.outputs.has_major == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-helium' }}
+          REPO: ${{ github.repository }}
+        run: python3 .github/scripts/major_analyzer.py analyze
+
+      - uses: actions/upload-artifact@v7
+        if: steps.preflight.outputs.has_major == 'true'
+        with:
+          name: major-analysis-report
+          path: /tmp/major-report.json
+          retention-days: 1
+          if-no-files-found: error
+
+  publish:
+    needs: analyze
+    if: needs.analyze.outputs.has_major == 'true'
+    runs-on: ubuntu-slim
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: major-analysis-report
+          path: /tmp
+
+      - name: Publish PR comment and Discord alert
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          REPO: ${{ github.repository }}
+        run: python3 .github/scripts/major_analyzer.py publish

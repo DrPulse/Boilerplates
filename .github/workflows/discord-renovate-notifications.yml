@@ -1,203 +1,70 @@
 name: Discord Renovate Notifications
 
 on:
-    pull_request:
-        types: [opened, closed]
+  pull_request:
+    types: [opened, closed]
+
+permissions: {}
 
 jobs:
-  notify_discord:
-    # Only run for Renovate PRs
-    if: contains(github.head_ref, 'renovate') || startsWith(github.head_ref, 'renovate/') || contains(github.actor, 'renovate')
-    runs-on: ubuntu-latest
+  notify:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (startsWith(github.head_ref, 'renovate/') || contains(github.actor, 'renovate'))
+    runs-on: ubuntu-slim
+    timeout-minutes: 2
+
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: '3.15'
-
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install requests
-
-      - name: Send Discord Notification
+      - name: Send Discord notification
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-          PR_TITLE: ${{ github.event.pull_request.title }}
-          PR_URL: ${{ github.event.pull_request.html_url }}
-          PR_STATE: ${{ github.event.pull_request.state }}
-          PR_MERGED: ${{ github.event.pull_request.merged }}
-          PR_ACTION: ${{ github.event.action }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO_OWNER: ${{ github.repository_owner }}
-          REPO_NAME: ${{ github.event.repository.name }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          import os
-          import re
-          import requests
-          import json
+          python3 - <<'PY'
+          import json, os, re, urllib.request
 
-          # Get PR details from environment variables
-          pr_title = os.environ['PR_TITLE']
-          pr_url = os.environ['PR_URL']
-          pr_state = os.environ['PR_STATE']
-          pr_merged = os.environ['PR_MERGED'].lower() == 'true'
-          action = os.environ['PR_ACTION']
+          ev = json.load(open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8"))
+          pr, action = ev["pull_request"], ev["action"]
+          title, body = pr["title"], pr.get("body") or ""
 
-          # GitHub API details for fetching PR content
-          github_token = os.environ['GITHUB_TOKEN']
-          repo_owner = os.environ['REPO_OWNER']
-          repo_name = os.environ['REPO_NAME']
-          pr_number = os.environ['PR_NUMBER']
+          rows = []
+          for line in body.splitlines():
+              if not line.strip().startswith("|") or ("→" not in line and "->" not in line):
+                  continue
+              cells = [c.strip() for c in line.strip().strip("|").split("|")]
+              ver = re.search(r"`([^`]+)`\s*(?:→|->)\s*`([^`]+)`", line)
+              if not ver or len(cells) < 2:
+                  continue
+              pkg = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", cells[0]).split()[0].strip("`")
+              upd = next((c.lower() for c in cells[1:] if c.lower() in {"major", "minor", "patch", "digest"}), "")
+              rows.append((pkg, upd, ver.group(1), ver.group(2)))
 
-          # Function to get PR description and comments
-          def get_pr_details():
-              # Fetch PR description
-              pr_url = f"https://api.github.com/repos/{repo_owner}/{repo_name}/pulls/{pr_number}"
-              headers = {"Authorization": f"token {github_token}"}
-              response = requests.get(pr_url, headers=headers)
-
-              if response.ok:
-                  return response.json().get('body', '')
-              else:
-                  print(f"Error fetching PR details: {response.text}")
-                  return ""
-
-          # Extract service name from PR title with fallback handling
-          # Renovate PR title formats can vary:
-          # - "Update docker/image-name to v1.2.3"
-          # - "Update actions/checkout action to v5"
-          # - "Update dependency package-name to v1.2.3"
-          # - "Lock file maintenance"
-          service_name = "Unknown"
-
-          try:
-              if '/' in pr_title:
-                  # Format with slash: "Update docker/image-name to ..."
-                  service_name = pr_title.split('/')[1].split(' ')[0]
-              elif pr_title.lower().startswith('update '):
-                  # Format without slash: "Update package-name to ..."
-                  # Extract the part between "Update " and " to " or " action"
-                  title_lower = pr_title.lower()
-                  if ' to ' in title_lower:
-                      service_name = pr_title.split(' ')[1].split(' ')[0]
-                  elif ' action' in title_lower:
-                      service_name = pr_title.split(' ')[1]
-              elif 'lock file' in pr_title.lower():
-                  service_name = "Lock Files"
-              else:
-                  # Fallback: use first meaningful word after common prefixes
-                  words = pr_title.split()
-                  if len(words) > 1:
-                      service_name = words[1]
-          except (IndexError, AttributeError) as e:
-              print(f"Warning: Could not parse service name from title '{pr_title}': {e}")
-              service_name = pr_title[:50]  # Use first 50 chars of title as fallback
-
-          # Initialize version variables
-          old_version = ""
-          new_version = ""
-
-          # Get PR body to extract version info and release notes
-          pr_body = get_pr_details()
-
-          # Extract version info from PR body table
-          if pr_body:
-              # Look for the version change table in PR body
-              table_match = re.search(r"\|\s*\[.*?\]\(.*?\)\s*\|\s*\w+\s*\|\s*`(.*?)`\s*->\s*`(.*?)`\s*\|", pr_body)
-              if table_match:
-                  old_version = table_match.group(1)
-                  new_version = table_match.group(2)
-
-          # If we couldn't extract versions from PR body, try from title
-          if not new_version:
-              version_match = re.search(r"to [v]?(\d+[\.\d]*\w*)", pr_title)
-              if version_match:
-                  new_version = version_match.group(1)
-
-          # Check if this is a major version update
-          is_major_update = False
-          if old_version and new_version:
-              # Extract major version numbers
-              old_major = old_version.split('.')[0].lstrip('v')
-              new_major = new_version.split('.')[0].lstrip('v')
-              try:
-                  if int(new_major) > int(old_major):
-                      is_major_update = True
-              except ValueError:
-                  pass  # If versions can't be parsed as integers, skip major detection
-
-          # Determine emoji and color based on PR state
-          emoji = ""
-          color = 0
-          status_text = ""
+          if rows:
+              service = rows[0][0].split("/")[-1] if len(rows) == 1 else f"{len(rows)} packages"
+              is_major = any(r[1] == "major" for r in rows)
+              versions = "\n".join(
+                  f"`{o}` → `{n}`" if len(rows) == 1 else f"- `{p.split('/')[-1]}`: `{o}` → `{n}`"
+                  for p, _, o, n in rows
+              )
+          else:
+              part = re.sub(r"^(?:chore\(deps\):\s*)?update\s+", "", title, flags=re.I).split(" to ")[0]
+              service = part.split("/")[-1].split()[0] if part else title[:50]
+              is_major, versions = False, ""
 
           if action == "opened":
-              if is_major_update:
-                  emoji = "⚠️"
-                  status_text = "⚡ MAJOR update available"
-                  color = 16753920  # Orange
-              else:
-                  emoji = "🆕"
-                  status_text = "New update available"
-                  color = 3447003  # Blue
-          elif pr_merged:
-              emoji = "✅"
-              status_text = "Update merged"
-              color = 5763719  # Green
-          elif action == "closed" and not pr_merged:
-              emoji = "❌"
-              status_text = "Update rejected"
-              color = 15548997  # Red
-
-          # Create a Discord embed
-          embed = {
-              "title": f"{emoji} {status_text}: {service_name}",
-              "description": f"**PR**: [{pr_title}]({pr_url})",
-              "color": color,
-              "fields": []
-          }
-
-          # Add version information
-          version_field = ""
-          if old_version and new_version:
-              version_field = f"`{old_version}` → `{new_version}`"
-          elif new_version:
-              version_field = f"`{new_version}`"
-
-          if version_field:
-              embed["fields"].append({
-                  "name": "Version Update",
-                  "value": version_field,
-                  "inline": False
-              })
-
-          # Send to Discord
-          webhook_url = os.environ['DISCORD_WEBHOOK_URL']
-          payload = {"embeds": [embed]}
-
-          print(f"Sending Discord notification for: {service_name}")
-          print(f"Status: {status_text}")
-          print(f"Payload: {json.dumps(payload, indent=2)}")
-
-          response = requests.post(
-              webhook_url,
-              data=json.dumps(payload),
-              headers={"Content-Type": "application/json"}
-          )
-
-          print(f"Discord API response status: {response.status_code}")
-          print(f"Discord API response body: {response.text}")
-          
-          if response.ok:
-              print("✅ Discord notification sent successfully!")
+              emoji, status, color = ("⚠️", "⚡ MAJOR update available", 16753920) if is_major else ("🆕", "New update available", 3447003)
+          elif pr.get("merged"):
+              emoji, status, color = "✅", "Update merged", 5763719
           else:
-              print(f"❌ Error sending Discord notification:")
-              print(f"   Status code: {response.status_code}")
-              print(f"   Response: {response.text}")
-              exit(1)
-        shell: python
+              emoji, status, color = "❌", "Update rejected", 15548997
+
+          desc = f"**PR**: [{title}]({pr['html_url']})"
+          if versions:
+              desc += f"\n\n**Version Update**\n{versions}"
+
+          req = urllib.request.Request(
+              os.environ["DISCORD_WEBHOOK_URL"],
+              data=json.dumps({"embeds": [{"title": f"{emoji} {status}: {service}"[:256], "description": desc[:3900], "color": color}]}).encode(),
+              headers={"Content-Type": "application/json", "User-Agent": "homelab-renovate/1.0"},
+          )
+          urllib.request.urlopen(req, timeout=15).read()
+          PY
