@@ -180,7 +180,7 @@ services:
       proxy.scrutiny.port: 8080
 
   speedtest:
-    image: lscr.io/linuxserver/speedtest-tracker:1.15.3
+    image: lscr.io/linuxserver/speedtest-tracker:1.18.0
     container_name: speedtest
     restart: unless-stopped
     # networks:
