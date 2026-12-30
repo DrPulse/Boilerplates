@@ -14,7 +14,7 @@ services:
       AUTOHEAL_ONLY_MONITOR_RUNNING: true
 
   backrest:
-    image: ghcr.io/garethgeorge/backrest:v1.14.1
+    image: ghcr.io/garethgeorge/backrest:v1.15.1
     container_name: backrest
     restart: always
     #ports:
