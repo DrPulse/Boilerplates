@@ -335,7 +335,7 @@ services:
       proxy.sonarr.port: 8989
 
   calibre-web-automated:
-    image: crocodilestick/calibre-web-automated:v4.0.8
+    image: crocodilestick/calibre-web-automated:v5.0.0
     container_name: calibre-web-automated
     restart: unless-stopped
     networks:
@@ -347,7 +347,6 @@ services:
       PUID: ${PUID}
       PGID: ${PGID}
       TZ: ${TZ}
-      DOCKER_MODS: lscr.io/linuxserver/mods:universal-calibre-v7.16.0
     volumes:
       - ${MOUNT_POINT_DATA}/calibre/data:/config
       - ${MOUNT_POINT_DATA}/calibre/ingest:/cwa-book-ingest
